@@ -1,0 +1,68 @@
+﻿<!doctype html>
+<html><head><meta charset="utf-8"><title>CropGuard</title>
+<style>
+body{font-family:Segoe UI,Arial,sans-serif;margin:0;background:#f4f6f3;color:#1d2b1f}
+header{background:#2e6b3a;color:#fff;padding:14px 24px;font-size:20px;font-weight:600}
+main{display:grid;grid-template-columns:280px 1fr;gap:20px;padding:20px;max-width:1100px;margin:auto}
+.card{background:#fff;border-radius:10px;padding:16px;box-shadow:0 1px 4px #0002;margin-bottom:16px}
+.risk{font-size:56px;font-weight:700}
+.low{color:#2e8b3a}.mid{color:#d98a00}.high{color:#c0392b}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid #e3e8e1}
+.tl{position:relative;height:34px;background:#e9eee7;border-radius:6px;overflow:hidden}
+.seg{position:absolute;top:0;height:100%;opacity:.85}
+.drop_impact{background:#c0392b}.rough_road{background:#d98a00}.hard_brake_turn{background:#2f6fb5}.tilt{background:#7d3c98}
+.trip{padding:8px;border-radius:6px;cursor:pointer;font-size:14px}.trip:hover{background:#e9f2e9}
+button{background:#2e6b3a;color:#fff;border:0;padding:8px 14px;border-radius:6px;cursor:pointer}
+.legend span{display:inline-block;margin-right:12px;font-size:12px}
+.legend i{display:inline-block;width:10px;height:10px;margin-right:4px;border-radius:2px}
+</style></head><body>
+<header>CropGuard - Produce transit monitor</header>
+<main>
+<aside>
+ <div class="card"><b>Analyze a trip</b><br><br>
+  <input type="file" id="f" accept=".csv"><br><br><button onclick="up()">Upload &amp; analyze</button>
+  <div id="msg" style="margin-top:8px;font-size:13px;color:#c0392b"></div></div>
+ <div class="card"><b>History</b><div id="hist" style="margin-top:8px"></div></div>
+</aside>
+<section id="out"><div class="card">Upload a trip CSV or pick one from history.</div></section>
+</main>
+<script>
+const C={drop_impact:"#c0392b",rough_road:"#d98a00",hard_brake_turn:"#2f6fb5",tilt:"#7d3c98"};
+async function hist(){
+ const r=await (await fetch("/trips")).json();
+ document.getElementById("hist").innerHTML=r.map(t=>`<div class="trip" onclick="load(${t.id})">#${t.id} ${t.filename}<br><small>risk ${t.risk_score} - ${t.n_events} events</small></div>`).join("")||"<small>No trips yet</small>";
+}
+async function load(id){show(await (await fetch("/trips/"+id)).json())}
+async function up(){
+ const f=document.getElementById("f").files[0],m=document.getElementById("msg");m.textContent="";
+ if(!f){m.textContent="Choose a CSV first";return}
+ const fd=new FormData();fd.append("file",f);
+ const r=await fetch("/analyze",{method:"POST",body:fd});const j=await r.json();
+ if(!r.ok){m.textContent=j.detail;return}
+ show(j);hist();
+}
+function tempChart(r){
+ const s=r.temp_series; if(!s||s.length<2) return "";
+ const W=600,H=120,lo=Math.min(...s)-1,hi=Math.max(...s,36)+1,n=s.length-1;
+ const y=v=>(H-(v-lo)/(hi-lo)*H).toFixed(1);
+ const pts=s.map((v,i)=>(i/n*W).toFixed(1)+","+y(v)).join(" ");
+ return `<div class="card"><b>Temperature trace</b><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="width:100%;height:140px;margin-top:8px;background:#f7faf6"><line x1="0" x2="${W}" y1="${y(35)}" y2="${y(35)}" stroke="#c0392b" stroke-dasharray="4"/><polyline fill="none" stroke="#2e6b3a" stroke-width="2" points="${pts}"/></svg><small>Dashed line = 35 C heat threshold</small></div>`;
+}
+function show(r){
+ const cls=r.risk_score>=60?"high":r.risk_score>=30?"mid":"low", d=r.duration_s;
+ const segs=r.events.map(e=>`<div class="seg ${e.label}" style="left:${e.start_s/d*100}%;width:${Math.max(0.6,(e.end_s-e.start_s)/d*100)}%" title="${e.label} ${e.start_s}-${e.end_s}s"></div>`).join("");
+ const rows=r.events.map(e=>`<tr><td>${e.label}</td><td>${e.start_s}-${e.end_s}s</td><td>${e.peak_g} g</td><td>${e.confidence}</td></tr>`).join("");
+ const t=r.temperature, w=Object.entries(r.window_counts).map(([k,v])=>`${k}: ${v}`).join(" | ");
+ document.getElementById("out").innerHTML=`
+ <div class="card"><b>${r.file}</b> <small>(${d}s @ ${r.sample_rate_hz} Hz)</small>
+  <div class="risk ${cls}">${r.risk_score}<small style="font-size:16px;color:#555"> / 100 risk</small></div></div>
+ <div class="card"><b>Temperature</b><br>Min ${t.min_c} C - Max ${t.max_c} C<br>Above 35 C: ${t.seconds_above_35c}s - Below 2 C: ${t.seconds_below_2c}s</div>
+ ${tempChart(r)}<div class="card"><b>Event timeline</b><div class="tl" style="margin:10px 0">${segs}</div>
+  <div class="legend">${Object.entries(C).map(([k,c])=>`<span><i style="background:${c}"></i>${k}</span>`).join("")}</div>
+  <small>Windows: ${w}</small></div>
+ <div class="card"><b>Events (${r.events.length})</b><table><tr><th>Type</th><th>Time</th><th>Peak</th><th>Conf.</th></tr>${rows}</table></div>`;
+}
+hist();
+</script></body></html>
+

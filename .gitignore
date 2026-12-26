@@ -1,0 +1,10 @@
+﻿__pycache__/
+*.pyc
+.venv/
+cropguard_venv/
+.env
+data/raw/
+data/cropguard.db
+outputs/
+.ipynb_checkpoints/
+.vscode/
