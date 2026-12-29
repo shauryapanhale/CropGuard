@@ -7,13 +7,22 @@ POINTS = {"drop_impact": (25, 100), "rough_road": (4, 40), "hard_brake_turn": (6
 HEAT_C, COLD_C = 35.0, 2.0
 
 def analyze(path):
-    df = pd.read_csv(path)
+    try:
+        df = pd.read_csv(path)
+        columns = "t ax ay az gx gy gz temp".split()
+        df = df[columns].astype(float)
+    except (KeyError, ValueError, pd.errors.ParserError) as exc:
+        raise ValueError("Expected numeric CSV columns: t,ax,ay,az,gx,gy,gz,temp") from exc
+    if len(df) < W or not np.isfinite(df.values).all():
+        raise ValueError("Need at least 200 rows of finite readings")
+    if abs(df.t.iloc[0]) > 1e-6 or not np.allclose(np.diff(df.t), 0.01, atol=1e-5, rtol=0):
+        raise ValueError("Start t at zero and use uniform 0.01 second steps")
     t = df["t"].values
     fs = 1.0 / np.median(np.diff(t))
     acc = df[["ax", "ay", "az"]].values
     gyr = df[["gx", "gy", "gz"]].values
     temp = df["temp"].values
-    rf, cols = joblib.load(os.path.join("models", "rf_synth_v0.joblib"))
+    rf, cols = joblib.load(os.path.join("models", "local_v0.joblib"))
     starts = list(range(0, len(df) - W + 1, S))
     X = pd.DataFrame([feats(acc[i:i+W], gyr[i:i+W]) for i in starts])[cols]
     proba = rf.predict_proba(X)
@@ -55,6 +64,7 @@ def analyze(path):
     return report
 
 if __name__ == "__main__":
+    os.makedirs("outputs", exist_ok=True)
     for p in sys.argv[1:]:
         r = analyze(p)
         out = os.path.join("outputs", os.path.splitext(os.path.basename(p))[0] + "_report.json")

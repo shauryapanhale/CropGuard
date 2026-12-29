@@ -1,13 +1,11 @@
 ﻿import os, sys, json, sqlite3, tempfile
 from datetime import datetime, timezone
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import pandas as pd
+
 from fastapi import FastAPI, UploadFile, File, HTTPException
-from fastapi.middleware.cors import CORSMiddleware
 from analyze_trip import analyze
 
 DB = os.path.join("data", "cropguard.db")
-NEED = {"t", "ax", "ay", "az", "gx", "gy", "gz", "temp"}
 
 def db():
     os.makedirs("data", exist_ok=True)
@@ -17,8 +15,7 @@ def db():
         duration_s REAL, risk_score REAL, n_events INTEGER, report_json TEXT)""")
     return con
 
-app = FastAPI(title="CropGuard API", version="0.2")
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+app = FastAPI(title="FruitTrace API", version="0.2")
 
 @app.get("/health")
 def health():
@@ -33,13 +30,12 @@ async def analyze_trip(file: UploadFile = File(...)):
         tmp.write(data)
         path = tmp.name
     try:
-        df = pd.read_csv(path)
-        missing = NEED - set(df.columns)
-        if missing:
-            raise HTTPException(status_code=422, detail=f"Missing columns: {sorted(missing)}")
-        if len(df) < 200:
-            raise HTTPException(status_code=422, detail="Trip too short (need at least 2 s of data)")
-        report = analyze(path)
+        try:
+            report = analyze(path)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=503, detail="Run python src/train_synth_v0.py first") from exc
         report["file"] = file.filename
         con = db()
         cur = con.execute(
@@ -51,7 +47,7 @@ async def analyze_trip(file: UploadFile = File(...)):
     except HTTPException:
         raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Analysis failed")
     finally:
         os.remove(path)
 

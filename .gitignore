@@ -8,3 +8,6 @@ data/cropguard.db
 outputs/
 .ipynb_checkpoints/
 .vscode/
+
+models/local_v0.joblib
+data/labeled/

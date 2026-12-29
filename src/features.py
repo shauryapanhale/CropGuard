@@ -17,7 +17,7 @@ def feats(acc, gyr):
         mag = np.sqrt((m**2).sum(1))
         f[f"{p}_mag_mean"] = mag.mean(); f[f"{p}_mag_std"] = mag.std()
         f[f"{p}_mag_peak"] = mag.max(); f[f"{p}_mag_min"] = mag.min()
-        f[f"{p}_mag_kurt"] = kurtosis(mag); f[f"{p}_mag_skew"] = skew(mag)
+        f[f"{p}_mag_kurt"] = kurtosis(mag) if np.ptp(mag) > 1e-12 else 0.0; f[f"{p}_mag_skew"] = skew(mag) if np.ptp(mag) > 1e-12 else 0.0
         sp = np.abs(np.fft.rfft(mag - mag.mean())) ** 2
         fr = np.fft.rfftfreq(len(mag), d=0.01)
         for lo, hi in BANDS:
