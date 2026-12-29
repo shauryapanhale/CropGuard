@@ -12,7 +12,7 @@ FruitTrace builds on the CropGuard prototype. An ESP32 inside a replica tomato w
 Use Python 3.12 and PowerShell. If you already have the project, open its root folder and skip the first two commands.
 
 ~~~powershell
-git clone --branch fruittrace-v1 https://github.com/shauryapanhale/CropGuard.git FruitTrace
+git clone https://github.com/shauryapanhale/CropGuard.git FruitTrace
 cd FruitTrace
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
